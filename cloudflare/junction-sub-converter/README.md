@@ -80,6 +80,8 @@ src/
   scenarios/
     synopsys.js      从基础 blocks 派生：应用 → AI/内网/国内 → 兜底
     home.js          家庭 Wi-Fi 的内网直连派生
+    region.js        按直连出口所在国家派生：回家 → 该地区的例外 → 兜底直连
+  regions.js         地区表（JP / HK 各自的例外），加地区只改这一个文件
 test/
   run.mjs            基线逐行对比、结构 / 隐私 / HTTP / 解析器验收
   audit.mjs          独立文本级递归审计器
@@ -117,6 +119,24 @@ export default function office(blocks, { ssid = 'ExampleOffice' } = {}) {
 ```
 
 然后在 `src/rules/index.js` import 并加 `{ ...office, derive: true }`。场景只做选择 / 排序 / 覆盖策略，不复制域名与 IP 字面量。
+
+## 按地区（出口国家）改路由
+
+用 Junction 的 SUBNET 扩展键 `EGRESS-COUNTRY:<ISO>`（见 extensions.md）：它是**直连出口**所在国家，出口确认之前为未知，未知时该规则跳过，配置退回国内基线，所以不会因为测不出来就走错路。
+
+地区表在 `src/regions.js`，每项 `{ code, keep }`：
+
+- `code`：ISO 国家码，输出成 `SUBNET,EGRESS-COUNTRY:JP`。
+- `keep`：除「回家」之外还要保住的例外模块名（`anthropic`、`ai`、`media`…），按列出的顺序排在兜底之前，多个 `values` 折叠成一条 `OR`。
+
+`src/scenarios/region.js` 对每个地区生成：回家规则（tailnet 模块里 `scenarioOrder` 排序的内网域名与网段 → `Tailnet`）→ `keep` 里各模块的规则（沿用自己在 CN 段用的策略）→ `SUBNET,EGRESS-COUNTRY:<code>,DIRECT` 兜底。加一个地区只改 `regions.js`，不出现在规则里的地区不会有任何输出。
+
+现役表：JP 只保回家、其余直连；HK 在 JP 基础上把 Anthropic 与 AI 按国内的方式走各自的组。整块声明 `requires: ['privateRules', 'tailnet']`，脱敏版不含这些行。
+
+地区块排在 SSID 场景块**之后**（registry 里 synopsys 在 region 之前）：公司 Wi-Fi 常自带透明出口，Synopsys 的 Wi-Fi 从日本出去，地区块在前会被误判成「在日本」，它的 `DIRECT` 兜底再把整段场景规则吞掉。物理上连着的 SSID 比探测出来的出口国家更具体，所以 SSID 优先。
+
+注意：`EGRESS-COUNTRY` 是可三值求值的条件，别写进 `NOT`（未知时 `NOT` 未知不会变真，但换成 Surge 之类不支持扩展的客户端，未知前缀整个被当 SSID 名，放在 `NOT` 下就成了恒真）。
+
 
 ## 本地测试
 

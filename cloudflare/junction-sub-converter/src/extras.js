@@ -7,6 +7,8 @@
 // 节点的连接参数仍然只存在 Worker secret 里；这里只决定"它出现在哪些组"。
 export const EXTRA_NODE_GROUPS = {
   'tencent-tokyo': ['🚀 节点选择', '🤖 AI 平台', '🧠 Anthropic'],
+  // 只作为「google备份」组的独立出口：不进自动选择，也不进任何地区组。
+  'gce-free-HY2': ['google备份'],
 };
 
 /** 返回 null 表示默认策略，返回数组表示只进这些组。 */

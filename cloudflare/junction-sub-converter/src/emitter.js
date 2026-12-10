@@ -21,13 +21,17 @@ export function emitRules(rules) {
       .filter(v => v !== undefined).join(',');
   }));
 }
-export function scopeRules(rules, { ssid, policy, fold = false }) {
+// Scope a group of rules under one SUBNET expression (any key: SSID:…, EGRESS-COUNTRY:…).
+export function subnetRules(rules, { scope, policy, fold = false }) {
   return rules.flatMap(rule => {
     const children = predicates(rule);
     const conditions = fold && children.length > 1 ? [{ kind: 'or', children }] : children;
     return conditions.map(child => ({
-      id: `${ssid}:${rule.id}`, kind: 'and', policy: policy ?? rule.policy,
-      children: [{ kind: 'subnet', value: `SSID:${ssid}` }, child],
+      id: `${scope}:${rule.id}`, kind: 'and', policy: policy ?? rule.policy,
+      children: [{ kind: 'subnet', value: scope }, child],
     }));
   });
+}
+export function scopeRules(rules, { ssid, scope, policy, fold = false }) {
+  return subnetRules(rules, { scope: scope ?? `SSID:${ssid}`, policy, fold });
 }

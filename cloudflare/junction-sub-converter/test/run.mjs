@@ -61,7 +61,24 @@ async function main() {
   const { conf, stats } = convert(sample, env, full);
   diff(reference, conf);
   const structure = audit(conf);
-  check(stats.sourceNodes === 31 && stats.nodes === 33 && stats.groups === 17 && stats.rules === 69 && stats.skipped === 0, 'Fixture count regression');
+  check(stats.sourceNodes === 31 && stats.nodes === 35 && stats.groups === 19 && stats.rules === 95 && stats.skipped === 0, 'Fixture count regression');
+  // 按出口国家的地区块：每块以 tailnet 例外开头、以 SUBNET,EGRESS-COUNTRY:xx 兜底结尾，
+  // 且必须排在 SSID 场景之后——公司 Wi-Fi 常自带透明出口（Synopsys 从日本出去），
+  // 地区块在前时它的 DIRECT 兜底会把整段场景规则吞掉。
+  const ruleLines = conf.split('\n');
+  const ruleSection = ruleLines.slice(ruleLines.indexOf('[Rule]') + 1);
+  const regionFallback = code => ruleSection.indexOf(`SUBNET,EGRESS-COUNTRY:${code},DIRECT`);
+  const regionRange = code => ruleSection.filter(line => line.includes(`EGRESS-COUNTRY:${code}`));
+  const jp = regionRange('JP'), hk = regionRange('HK');
+  check(jp.length === 4 && jp.slice(0, 3).every(line => line.endsWith(',Tailnet')) && jp.at(-1) === 'SUBNET,EGRESS-COUNTRY:JP,DIRECT', 'Japan block must be tailnet-only exceptions plus a direct fallback');
+  check(!jp.some(line => line.includes('Anthropic') || line.includes('AI 平台')), 'Japan block must not keep proxy exceptions');
+  check(hk.length === 11 && hk.at(-1) === 'SUBNET,EGRESS-COUNTRY:HK,DIRECT', 'Hong Kong block must end with its direct fallback');
+  check(hk.slice(0, 3).every(line => line.endsWith(',Tailnet')), 'Hong Kong block must keep the tailnet exceptions first');
+  check(hk.some(line => line.endsWith(',🧠 Anthropic')) && hk.some(line => line.endsWith(',🤖 AI 平台')), 'Hong Kong block must keep Anthropic and AI exceptions');
+  const synopsysStart = ruleSection.findIndex(line => line.includes('SSID:Synopsys'));
+  const synopsysFallback = ruleSection.indexOf('SUBNET,SSID:Synopsys,DIRECT');
+  check(synopsysStart === 0 && synopsysFallback >= 0 && synopsysFallback < regionFallback('JP'), 'SSID scenarios must precede the region blocks');
+  check(regionFallback('JP') < regionFallback('HK'), 'Region blocks must keep JP before HK');
   // 手工节点 tencent-tokyo：只手动点名（节点选择 / AI 平台 / Anthropic），不进自动选择与日本组
   const groupLine = name => conf.split('\n').find(line => line.startsWith(`${name} = `)) || '';
   for (const group of ['🚀 节点选择', '🤖 AI 平台', '🧠 Anthropic']) {
@@ -72,6 +89,15 @@ async function main() {
   check(!groupLine('🎥 奈飞视频').includes('tencent-tokyo'), 'Manual-only extra node leaked into an unrelated service group');
   check(!groupLine('🐟 漏网之鱼').includes('tencent-tokyo'), 'Manual-only extra node leaked into the catch-all group');
   check(conf.includes('tencent-tokyo = vless,'), 'VLESS extra node line missing from [Proxy]');
+  // gce-free-HY2：只做「google备份」组的第二个选项，不进自动选择/地区组/漏网之鱼
+  check(groupLine('google备份') === 'google备份 = select, 🚀 节点选择, gce-free-HY2', 'Google backup group must offer exactly 节点选择 + gce-free-HY2');
+  check(conf.includes('gce-free-HY2 = hysteria2,'), 'HY2 extra node line missing from [Proxy]');
+  for (const group of ['♻️ 自动选择', '🇺🇸 美国节点', '🚀 节点选择', '🐟 漏网之鱼']) {
+    check(!groupLine(group).includes('gce-free-HY2'), `google backup node leaked into ${group}`);
+  }
+  check(conf.split('\n').filter(line => line.startsWith('google备份 = ')).length === 1, 'Google backup group duplicated');
+  const backupRules = conf.split('\n').filter(line => line.endsWith(',google备份'));
+  check(backupRules.length === 11 && backupRules.every(line => line.startsWith('DOMAIN,')), 'Google backup rules must be plain DOMAIN lines pointing at the group');
   check(structure.proxies === stats.nodes + stats.infrastructure, 'Proxy count mismatch');
   console.log(`结构自检: PASS; rules=${structure.rules}, leaf conditions=${structure.conditions}, proxy policies=${structure.proxies}, groups=${structure.groups}; references/cycles/no-resolve OK`);
 
@@ -127,13 +153,14 @@ async function main() {
   const publicResult = convert(sample, env, PUBLIC_FEATURES);
   const forbidden = ['Tailnet', 'Synopsys', 'DOWNTOWNBABY', 'kiri.homes', 'WARP', 'litemoe', 'tencent-tokyo', 'tkproxy.openkiri.zip',
     'com.tencent.mm', 'com.kirikira.rednote.fold', 'com.example.piliplus', 'com.callagent.host',
+    'google备份', 'gce-free-HY2',
     '[SSID Setting]', '[WireGuard', '[Tailscale', '10.0.0.0/24', '192.168.31.0/24'];
   function publicSafe(text) {
     for (const value of forbidden) check(!text.includes(value), 'Public configuration contains a private identifier');
     audit(text, { publicMode: true });
   }
   publicSafe(publicResult.conf);
-  check(publicResult.stats.nodes === 31 && publicResult.stats.groups === 17, 'Public node/group count regression');
+  check(publicResult.stats.nodes === 31 && publicResult.stats.groups === 18, 'Public node/group count regression');
   check(convert(sample, {}).conf === publicResult.conf, 'Public generation must not require any secrets');
   check(featuresForKey(env, undefined) === PUBLIC_FEATURES && featuresForKey(env, randomBytes(24).toString('hex')) === PUBLIC_FEATURES, 'Missing/wrong keys must choose public capabilities');
   check(featuresForKey({}, undefined) === PUBLIC_FEATURES && featuresForKey({ ACCESS_KEY: '' }, '') === PUBLIC_FEATURES, 'Unset ACCESS_KEY must fail closed to public');
@@ -168,7 +195,7 @@ async function main() {
   const fullAddress = address + '&key=' + encodeURIComponent(env.ACCESS_KEY);
   let result = await handler(new Request(fullAddress), env);
   check(result.status === 200 && await result.text() === conf, 'Correct key must return full reference configuration');
-  check(result.headers.get('Cache-Control') === 'no-store' && result.headers.get('X-Junction-Nodes') === '33', 'Missing safe response headers');
+  check(result.headers.get('Cache-Control') === 'no-store' && result.headers.get('X-Junction-Nodes') === '35', 'Missing safe response headers');
   for (const suffix of ['', '&key=' + randomBytes(24).toString('hex'), '&key=']) {
     result = await handler(new Request(address + suffix), env);
     const body = await result.text();
