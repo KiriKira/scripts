@@ -133,7 +133,7 @@ export default function office(blocks, { ssid = 'ExampleOffice' } = {}) {
 
 现役表：JP 只保回家、其余直连；HK 在 JP 基础上把 Anthropic 与 AI 按国内的方式走各自的组。整块声明 `requires: ['privateRules', 'tailnet']`，脱敏版不含这些行。
 
-地区块排在 SSID 场景块**之后**（registry 里 synopsys 在 region 之前）：公司 Wi-Fi 常自带透明出口，Synopsys 的 Wi-Fi 从日本出去，地区块在前会被误判成「在日本」，它的 `DIRECT` 兜底再把整段场景规则吞掉。物理上连着的 SSID 比探测出来的出口国家更具体，所以 SSID 优先。
+地区块排在**所有** SSID 场景块之后（registry 里 synopsys、home 都在 region 之前），顺序固定为：SSID 场景 → 出口国家块 → 通用规则 → FINAL。原因是公司/酒店 Wi-Fi 常自带透明出口，Synopsys 的 Wi-Fi 从日本出去，地区块在前会被误判成「在日本」，它的 `DIRECT` 兜底再把整段场景规则吞掉。物理上连着的网络比探测出来的出口国家更具体，所以 SSID 一律优先。
 
 注意：`EGRESS-COUNTRY` 是可三值求值的条件，别写进 `NOT`（未知时 `NOT` 未知不会变真，但换成 Surge 之类不支持扩展的客户端，未知前缀整个被当 SSID 名，放在 `NOT` 下就成了恒真）。
 

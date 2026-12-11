@@ -17,15 +17,16 @@ export function buildRules(options = {}, features = FULL_FEATURES) {
     enabled(module.requires, features) ? module.default.filter(rule => enabled(rule.requires, features)) : [],
   ]));
   // The registry controls ordering; capability ownership lives in each module.
-  // SSID 场景必须排在最前：公司 Wi-Fi 常常自带透明出口（Synopsys 的 Wi-Fi 从日本出去），
-  // 若 EGRESS-COUNTRY 块在前，它的 DIRECT 兜底会把整段 Synopsys 规则吞掉。
-  // 物理上连着的网络比探测出来的出口国家更具体、更确定，所以 SSID 优先。
+  // 顺序：具体 WiFi 场景（SSID）→ 出口国家块（EGRESS-COUNTRY）→ 通用规则 → FINAL。
+  // 公司/酒店 Wi-Fi 常自带透明出口（Synopsys 的 Wi-Fi 从日本出去），出口国家会被判错；
+  // 而地区块以 `SUBNET,EGRESS-COUNTRY:xx,DIRECT` 兜底，排在前面就会把整段场景规则吞掉。
+  // 物理上连着的网络比探测出来的国家更具体，所以所有 SSID 场景一律排在地区块之前。
   const registry = [
     { ...synopsys, derive: true, options: options.synopsys },
+    { ...home, derive: true, options: options.home },
     { ...region, derive: true, options: options.region },
     { default: active.anthropic },
     { default: active.googlebackup },
-    { ...home, derive: true, options: options.home },
     ...['tailnet', 'apps', 'china', 'ai', 'media', 'final'].map(name => ({ default: active[name] })),
   ];
   return registry.filter(module => enabled(module.requires, features))

@@ -77,7 +77,10 @@ async function main() {
   check(hk.some(line => line.endsWith(',🧠 Anthropic')) && hk.some(line => line.endsWith(',🤖 AI 平台')), 'Hong Kong block must keep Anthropic and AI exceptions');
   const synopsysStart = ruleSection.findIndex(line => line.includes('SSID:Synopsys'));
   const synopsysFallback = ruleSection.indexOf('SUBNET,SSID:Synopsys,DIRECT');
-  check(synopsysStart === 0 && synopsysFallback >= 0 && synopsysFallback < regionFallback('JP'), 'SSID scenarios must precede the region blocks');
+  const firstRegion = ruleSection.findIndex(line => line.includes('EGRESS-COUNTRY:'));
+  const lastSsid = ruleSection.reduce((last, line, index) => (line.includes('SSID:') ? index : last), -1);
+  check(synopsysStart === 0 && synopsysFallback >= 0 && synopsysFallback < firstRegion, 'Corporate Wi-Fi scenario must precede the region blocks');
+  check(lastSsid >= 0 && lastSsid < firstRegion, 'Every SSID scenario must precede the region blocks');
   check(regionFallback('JP') < regionFallback('HK'), 'Region blocks must keep JP before HK');
   // 手工节点 tencent-tokyo：只手动点名（节点选择 / AI 平台 / Anthropic），不进自动选择与日本组
   const groupLine = name => conf.split('\n').find(line => line.startsWith(`${name} = `)) || '';
