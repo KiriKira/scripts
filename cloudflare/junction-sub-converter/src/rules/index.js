@@ -17,10 +17,10 @@ export function buildRules(options = {}, features = FULL_FEATURES) {
     enabled(module.requires, features) ? module.default.filter(rule => enabled(rule.requires, features)) : [],
   ]));
   // The registry controls ordering; capability ownership lives in each module.
-  // 顺序：具体 WiFi 场景（SSID）→ 出口国家块（EGRESS-COUNTRY）→ 通用规则 → FINAL。
-  // 公司/酒店 Wi-Fi 常自带透明出口（Synopsys 的 Wi-Fi 从日本出去），出口国家会被判错；
-  // 而地区块以 `SUBNET,EGRESS-COUNTRY:xx,DIRECT` 兜底，排在前面就会把整段场景规则吞掉。
-  // 物理上连着的网络比探测出来的国家更具体，所以所有 SSID 场景一律排在地区块之前。
+  // 顺序：具体 WiFi 场景（SSID）→ 地区块（REGION）→ 通用规则 → FINAL。
+  // 地区块的判据是 App 的地区投票（位置/SIM 网络/时区/出口），但仍可能被网络侧改写；
+  // 而它带 `SUBNET,REGION:xx,DIRECT` 兜底，排在前面就会把整段场景规则吞掉。
+  // 物理上连着的网络比推断出来的地区更具体，所以所有 SSID 场景一律排在地区块之前。
   const registry = [
     { ...synopsys, derive: true, options: options.synopsys },
     { ...home, derive: true, options: options.home },

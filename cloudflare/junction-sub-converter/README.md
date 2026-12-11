@@ -122,20 +122,22 @@ export default function office(blocks, { ssid = 'ExampleOffice' } = {}) {
 
 ## 按地区（出口国家）改路由
 
-用 Junction 的 SUBNET 扩展键 `EGRESS-COUNTRY:<ISO>`（见 extensions.md）：它是**直连出口**所在国家，出口确认之前为未知，未知时该规则跳过，配置退回国内基线，所以不会因为测不出来就走错路。
+用 Junction 的地区判定 `REGION`：规则类型写成 `REGION,CN`，SUBNET 表达式写成 `SUBNET,REGION:<ISO>`（App 的「所在地区」页会直接把这两种写法列出来）。它是**设备所在地区**，由位置 / 各 SIM 当前注册的网络 / 时区 / 出口探测多项证据投票得出——实测在家是「中国 14 票 88% vs 日本 2 票 13%」，单个信号出错不会翻盘。判定确认之前为未知，未知时规则跳过，配置退回国内基线。
+
+**不用 `EGRESS-COUNTRY` 的原因**：它只看直连出口 IP 一个信号。家里路由器跑透明代理（mibox）时，客户端发的「直连」探针照样被代理出去，回显到的是节点 IP，于是被误判成节点所在国（实测在家被判成 JP，地区块的 `DIRECT` 兜底把整段场景规则吞掉）。
 
 地区表在 `src/regions.js`，每项 `{ code, keep }`：
 
-- `code`：ISO 国家码，输出成 `SUBNET,EGRESS-COUNTRY:JP`。
+- `code`：ISO 国家码，输出成 `SUBNET,REGION:JP`。
 - `keep`：除「回家」之外还要保住的例外模块名（`anthropic`、`ai`、`media`…），按列出的顺序排在兜底之前，多个 `values` 折叠成一条 `OR`。
 
-`src/scenarios/region.js` 对每个地区生成：回家规则（tailnet 模块里 `scenarioOrder` 排序的内网域名与网段 → `Tailnet`）→ `keep` 里各模块的规则（沿用自己在 CN 段用的策略）→ `SUBNET,EGRESS-COUNTRY:<code>,DIRECT` 兜底。加一个地区只改 `regions.js`，不出现在规则里的地区不会有任何输出。
+`src/scenarios/region.js` 对每个地区生成：回家规则（tailnet 模块里 `scenarioOrder` 排序的内网域名与网段 → `Tailnet`）→ `keep` 里各模块的规则（沿用自己在 CN 段用的策略）→ `SUBNET,REGION:<code>,DIRECT` 兜底。加一个地区只改 `regions.js`，不出现在规则里的地区不会有任何输出。
 
 现役表：JP 只保回家、其余直连；HK 在 JP 基础上把 Anthropic 与 AI 按国内的方式走各自的组。整块声明 `requires: ['privateRules', 'tailnet']`，脱敏版不含这些行。
 
 地区块排在**所有** SSID 场景块之后（registry 里 synopsys、home 都在 region 之前），顺序固定为：SSID 场景 → 出口国家块 → 通用规则 → FINAL。原因是公司/酒店 Wi-Fi 常自带透明出口，Synopsys 的 Wi-Fi 从日本出去，地区块在前会被误判成「在日本」，它的 `DIRECT` 兜底再把整段场景规则吞掉。物理上连着的网络比探测出来的出口国家更具体，所以 SSID 一律优先。
 
-注意：`EGRESS-COUNTRY` 是可三值求值的条件，别写进 `NOT`（未知时 `NOT` 未知不会变真，但换成 Surge 之类不支持扩展的客户端，未知前缀整个被当 SSID 名，放在 `NOT` 下就成了恒真）。
+注意：`REGION` 是可三值求值的条件，别写进 `NOT`（未知时 `NOT` 未知不会变真，但换成 Surge 之类不支持扩展的客户端，未知前缀整个被当 SSID 名，放在 `NOT` 下就成了恒真）。
 
 
 ## 本地测试

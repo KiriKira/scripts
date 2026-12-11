@@ -21,7 +21,7 @@ export function emitRules(rules) {
       .filter(v => v !== undefined).join(',');
   }));
 }
-// Scope a group of rules under one SUBNET expression (any key: SSID:…, EGRESS-COUNTRY:…).
+// Scope a group of rules under one SUBNET expression (any key: SSID:…, REGION:…).
 export function subnetRules(rules, { scope, policy, fold = false }) {
   return rules.flatMap(rule => {
     const children = predicates(rule);

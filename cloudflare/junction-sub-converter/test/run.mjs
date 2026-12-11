@@ -62,22 +62,22 @@ async function main() {
   diff(reference, conf);
   const structure = audit(conf);
   check(stats.sourceNodes === 31 && stats.nodes === 35 && stats.groups === 19 && stats.rules === 95 && stats.skipped === 0, 'Fixture count regression');
-  // 按出口国家的地区块：每块以 tailnet 例外开头、以 SUBNET,EGRESS-COUNTRY:xx 兜底结尾，
+  // 按设备所在地区（REGION）的地区块：每块以 tailnet 例外开头、以 SUBNET,REGION:xx 兜底结尾，
   // 且必须排在 SSID 场景之后——公司 Wi-Fi 常自带透明出口（Synopsys 从日本出去），
   // 地区块在前时它的 DIRECT 兜底会把整段场景规则吞掉。
   const ruleLines = conf.split('\n');
   const ruleSection = ruleLines.slice(ruleLines.indexOf('[Rule]') + 1);
-  const regionFallback = code => ruleSection.indexOf(`SUBNET,EGRESS-COUNTRY:${code},DIRECT`);
-  const regionRange = code => ruleSection.filter(line => line.includes(`EGRESS-COUNTRY:${code}`));
+  const regionFallback = code => ruleSection.indexOf(`SUBNET,REGION:${code},DIRECT`);
+  const regionRange = code => ruleSection.filter(line => line.includes(`REGION:${code}`));
   const jp = regionRange('JP'), hk = regionRange('HK');
-  check(jp.length === 4 && jp.slice(0, 3).every(line => line.endsWith(',Tailnet')) && jp.at(-1) === 'SUBNET,EGRESS-COUNTRY:JP,DIRECT', 'Japan block must be tailnet-only exceptions plus a direct fallback');
+  check(jp.length === 4 && jp.slice(0, 3).every(line => line.endsWith(',Tailnet')) && jp.at(-1) === 'SUBNET,REGION:JP,DIRECT', 'Japan block must be tailnet-only exceptions plus a direct fallback');
   check(!jp.some(line => line.includes('Anthropic') || line.includes('AI 平台')), 'Japan block must not keep proxy exceptions');
-  check(hk.length === 11 && hk.at(-1) === 'SUBNET,EGRESS-COUNTRY:HK,DIRECT', 'Hong Kong block must end with its direct fallback');
+  check(hk.length === 11 && hk.at(-1) === 'SUBNET,REGION:HK,DIRECT', 'Hong Kong block must end with its direct fallback');
   check(hk.slice(0, 3).every(line => line.endsWith(',Tailnet')), 'Hong Kong block must keep the tailnet exceptions first');
   check(hk.some(line => line.endsWith(',🧠 Anthropic')) && hk.some(line => line.endsWith(',🤖 AI 平台')), 'Hong Kong block must keep Anthropic and AI exceptions');
   const synopsysStart = ruleSection.findIndex(line => line.includes('SSID:Synopsys'));
   const synopsysFallback = ruleSection.indexOf('SUBNET,SSID:Synopsys,DIRECT');
-  const firstRegion = ruleSection.findIndex(line => line.includes('EGRESS-COUNTRY:'));
+  const firstRegion = ruleSection.findIndex(line => line.includes('REGION:'));
   const lastSsid = ruleSection.reduce((last, line, index) => (line.includes('SSID:') ? index : last), -1);
   check(synopsysStart === 0 && synopsysFallback >= 0 && synopsysFallback < firstRegion, 'Corporate Wi-Fi scenario must precede the region blocks');
   check(lastSsid >= 0 && lastSsid < firstRegion, 'Every SSID scenario must precede the region blocks');
